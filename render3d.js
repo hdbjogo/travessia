@@ -214,7 +214,7 @@ function rebuild(S) {
 }
 
 // ── câmera ──
-const MODES = { iso: { az: Math.PI / 4, el: Math.atan(1 / Math.SQRT2) }, top: { az: 0, el: (62 * Math.PI) / 180 } };
+const MODES = { iso: { az: -Math.PI / 4, el: Math.atan(1 / Math.SQRT2) }, top: { az: 0, el: (62 * Math.PI) / 180 } };   // iso: câmera do lado esquerdo
 function updateCamera(S, dt) {
   const md = MODES[R3D.mode] || MODES.iso;
   const dir = new THREE.Vector3(Math.sin(md.az) * Math.cos(md.el), Math.sin(md.el), Math.cos(md.az) * Math.cos(md.el));
@@ -226,13 +226,14 @@ function updateCamera(S, dt) {
     minR = Math.min(minR, a); maxR = Math.max(maxR, a); minU = Math.min(minU, b); maxU = Math.max(maxU, b);
   }
   const fit = Math.min(W / (maxR - minR + 0.6), H / (maxU - minU + 0.6));
-  const minPpu = W < H ? W / 8.5 : Math.min(W, H) / 10.5;   // gato não fica pequeno demais
+  // zoom: no celular em pé cabem ~6,5 casas na largura; deitado/Deck ~8,5 na altura. A tela corre seguindo o gato.
+  const minPpu = W < H ? W / (R3D.mode === "top" ? 7.2 : 6.5) : H / 8.5;
   const ppu = Math.max(fit, minPpu);
   // em cada direção da tela: se o tabuleiro cabe, centraliza; se não, segue o gato (olhando um pouco à frente)
   const axis = (lo, hi, span, v) => (hi - lo + 0.6 <= span ? (lo + hi) / 2 : Math.min(hi + 0.3 - span / 2, Math.max(lo - 0.3 + span / 2, v)));
   let a = (minR + maxR) / 2, b = (minU + maxU) / 2;
   if (S.cat) {
-    const ahead = S.state === "rescue" ? 0 : 2.5;
+    const ahead = S.state === "rescue" ? 0 : 2;
     const p = new THREE.Vector3(S.cat.x, 0.3, -S.cat.y - ahead);
     a = axis(minR, maxR, W / ppu, p.dot(right));
     b = axis(minU, maxU, H / ppu, p.dot(up));
