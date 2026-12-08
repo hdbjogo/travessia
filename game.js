@@ -715,6 +715,7 @@
       P = (x, y, h = 0) => [X(x), Y(y) - h * cell]; U = cell;
     }
     drawOverlay(c, P, U, look, three);
+    layoutPad();
   }
 
   // por cima de tudo: balões de miau, estrelinhas de tontura, partículas, pontos e avisos
@@ -877,6 +878,33 @@
     if (state === "play") move(0, 1);
     else if (state === "rescue" || state === "done") fast = true;
   }
+  // direções na tela (frente e direita do gato): no isométrico são diagonais
+  function screenDirs() {
+    if (!use3d()) return { f: [0, -1], r: [1, 0] };
+    const [x0, y0] = R3D.project(4.5, 3), [fx, fy] = R3D.project(4.5, 4), [rx, ry] = R3D.project(5.5, 3);
+    const n = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+    return { f: n(fx - x0, fy - y0), r: n(rx - x0, ry - y0) };
+  }
+  function swipeMove(dx, dy) {           // o movimento cuja direção na tela é a mais parecida com o deslize
+    const { f, r } = screenDirs();
+    const opts = [[[0, 1], f], [[0, -1], [-f[0], -f[1]]], [[1, 0], r], [[-1, 0], [-r[0], -r[1]]]];
+    let best = opts[0], bs = -Infinity;
+    for (const o of opts) { const d = dx * o[1][0] + dy * o[1][1]; if (d > bs) { bs = d; best = o; } }
+    return best[0];
+  }
+  let padKey = "";
+  function layoutPad() {                 // cada seta fica (e aponta) para onde o gato vai na tela
+    if ($("pad").hidden) return;
+    const { f, r } = screenDirs(), key = [...f, ...r].map((v) => v.toFixed(2)).join();
+    if (key === padKey) return;
+    padKey = key;
+    for (const btn of document.querySelectorAll("#pad button")) {
+      const [mx, my] = btn.dataset.d.split(",").map(Number);
+      const vx = f[0] * my + r[0] * mx, vy = f[1] * my + r[1] * mx, l = Math.hypot(vx, vy) || 1;
+      btn.style.transform = `translate(${(vx / l) * 64}px, ${(vy / l) * 64}px)`;
+      btn.querySelector("svg").style.transform = `rotate(${(Math.atan2(vx, -vy) * 180) / Math.PI}deg)`;
+    }
+  }
   let touch = null;
   cv.addEventListener("pointerdown", (e) => { Sfx.unlock(); touch = { x: e.clientX, y: e.clientY, fired: false }; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener("pointermove", (e) => {
@@ -884,7 +912,8 @@
     const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
     if (Math.hypot(dx, dy) < 22) return;
     touch.fired = true;
-    if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 1 : -1, 0); else move(0, dy < 0 ? 1 : -1);
+    const [mx, my] = swipeMove(dx, dy);
+    move(mx, my);
   });
   cv.addEventListener("pointerup", () => { if (touch && !touch.fired) act(); touch = null; });
   cv.addEventListener("pointercancel", () => (touch = null));
@@ -988,6 +1017,7 @@
   const demo = new URLSearchParams(location.search).get("demo");
   const demoView = new URLSearchParams(location.search).get("visual");
   if (demoView) data.view = demoView;
+  if (new URLSearchParams(location.search).get("setas")) { data.arrows = true; refreshOpts(); }
   if (demo) {
     const adv = (s) => { for (let i = 0; i < s * 60; i++) update(1 / 60); };
     if (demo === "racas") openOverlay("breeds");

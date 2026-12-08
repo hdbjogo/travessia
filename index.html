@@ -50,15 +50,14 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #game, #gl { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
 #gl { visibility: hidden; }
 
-.pad { position: absolute; right: calc(env(safe-area-inset-right) + 10px); bottom: calc(env(safe-area-inset-bottom) + 10px);
-  display: grid; grid-template-columns: repeat(3, 58px); grid-template-rows: repeat(2, 58px); gap: 6px; z-index: 5; }
+/* setas na tela: cada uma fica na direção em que o gato anda na tela (em diagonal no isométrico) */
+.pad { position: absolute; right: calc(env(safe-area-inset-right) + 6px); bottom: calc(env(safe-area-inset-bottom) + 6px);
+  width: 190px; height: 190px; z-index: 5; pointer-events: none; }
 .pad[hidden] { display: none; }
-.pad button { background: rgba(255, 248, 236, .82); border-radius: 16px; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.pad button { position: absolute; left: 66px; top: 66px; width: 58px; height: 58px; pointer-events: auto;
+  background: rgba(255, 248, 236, .82); border-radius: 50%; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
 .pad button:active { background: #ffd9b8; }
-.pad svg { width: 26px; height: 26px; fill: #3a2a20; }
-.pad .u { grid-column: 2; grid-row: 1; }
-.pad .lf { grid-column: 1; grid-row: 2; } .pad .d { grid-column: 2; grid-row: 2; } .pad .rt { grid-column: 3; grid-row: 2; }
-
+.pad svg { width: 28px; height: 28px; fill: #3a2a20; }
 .overlay { position: absolute; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center;
   padding: calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 12px);
   background: rgba(18, 14, 10, .5); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
@@ -117,10 +116,10 @@ h2 { margin: 2px 0; font-size: 22px; }
     <canvas id="gl" aria-hidden="true"></canvas>
     <canvas id="game" aria-label="Rua com o gatinho"></canvas>
     <div class="pad" id="pad" hidden>
-      <button class="u" data-d="0,1" aria-label="Para frente"><svg viewBox="0 0 24 24"><path d="M12 5l7 9h-14z"/></svg></button>
-      <button class="lf" data-d="-1,0" aria-label="Esquerda"><svg viewBox="0 0 24 24"><path d="M5 12l9-7v14z"/></svg></button>
-      <button class="d" data-d="0,-1" aria-label="Para trás"><svg viewBox="0 0 24 24"><path d="M12 19l-7-9h14z"/></svg></button>
-      <button class="rt" data-d="1,0" aria-label="Direita"><svg viewBox="0 0 24 24"><path d="M19 12l-9 7V5z"/></svg></button>
+      <button data-d="0,1" aria-label="Para frente"><svg viewBox="0 0 24 24"><path d="M12 2.5l8.5 9h-5.2v10h-6.6v-10h-5.2z"/></svg></button>
+      <button data-d="-1,0" aria-label="Esquerda"><svg viewBox="0 0 24 24"><path d="M12 2.5l8.5 9h-5.2v10h-6.6v-10h-5.2z"/></svg></button>
+      <button data-d="0,-1" aria-label="Para trás"><svg viewBox="0 0 24 24"><path d="M12 2.5l8.5 9h-5.2v10h-6.6v-10h-5.2z"/></svg></button>
+      <button data-d="1,0" aria-label="Direita"><svg viewBox="0 0 24 24"><path d="M12 2.5l8.5 9h-5.2v10h-6.6v-10h-5.2z"/></svg></button>
     </div>
 
     <div class="overlay" id="menu">
