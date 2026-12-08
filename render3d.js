@@ -204,10 +204,10 @@ function rebuild(S) {
   }
   for (const f of S.fish) { const o = place("peixe", f.c + 0.5, 0.3, -f.r, 0, 1.3); o.userData.f = f; fish3.push(o); }
   for (const [c, r] of S.puddles) {
-    const o = place("poca", c + 0.5, 0.068, -r, Math.random() * 6, 1);
+    const o = place("poca", c + 0.5, 0.072, -r, Math.random() * 6, 1.15);
     o.traverse((m) => { if (m.isMesh) { m.material = tpl.water; m.castShadow = false; } });
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 28).rotateX(-Math.PI / 2), tpl.ripple.clone());
-    ring.position.set(c + 0.5, 0.075, -r); scene.add(ring);
+    ring.position.set(c + 0.5, 0.078, -r); scene.add(ring);
     puddles3.push(o, ring);
   }
   built.level = S.levelId;
@@ -339,7 +339,7 @@ R3D.init = async (canvas) => {
     }
     for (const o of gp.scene.children) tpl.props[o.name] = o;
     tpl.vehicleMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
-    tpl.water = new THREE.MeshStandardMaterial({ color: "#7fb6dc", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.85 });
+    tpl.water = new THREE.MeshStandardMaterial({ color: "#4f9fe0", roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false });
     tpl.ripple = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.5, depthWrite: false });
     buildStatic();
     R3D.ready = true;

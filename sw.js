@@ -1,6 +1,6 @@
 // Offline: guarda os arquivos do jogo. Com internet busca sempre a versão nova; sem internet usa a cópia guardada.
 // Mude CACHE ao publicar mudanças.
-const CACHE = "travessia-v4";
+const CACHE = "travessia-v5";
 const RACAS = ["caramelo", "preto", "siames", "persa", "mainecoon", "sphynx", "tuxedo", "azul", "tricolor", "rajado", "bengal", "branco"];
 const FILES = ["./", "index.html", "cats.js", "game.js", "render3d.js", "vendor/three.js", "manifest.webmanifest",
                "icon-192.png", "icon-512.png", "apple-touch-icon.png",
