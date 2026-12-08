@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Travessia do Ik</title>
+<meta name="description" content="Ajude o gatinho a atravessar a rua e levar os filhotes de volta para casa. Funciona offline.">
+<meta name="theme-color" content="#1c1e25">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Travessia">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root {
+  --bg: #1c1e25; --hud: #15161b; --ink: #fff8ef; --muted: #b9a99a;
+  --sheet: #fff7ec; --sheet-ink: #3a2a20; --sheet-muted: #8b6f5c;
+  --accent: #ff8a3d; --accent-2: #ffb25c; --btn: #f3e4d2; --btn-press: #e6d0b8; --focus: #2f7cf6;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+body {
+  font: 16px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-user-select: none; user-select: none; overscroll-behavior: none; touch-action: manipulation;
+}
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
+button:focus { outline: none; }
+button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+.hud {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px;
+  padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 8px calc(env(safe-area-inset-left) + 12px);
+  background: var(--hud); font-variant-numeric: tabular-nums;
+}
+.hud .l { display: flex; gap: 14px; align-items: baseline; }
+.hud .r { display: flex; gap: 12px; align-items: center; justify-content: flex-end; }
+.stat { display: flex; flex-direction: column; line-height: 1.1; }
+.stat small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.stat b { font-size: 18px; }
+#lives { display: flex; gap: 2px; }
+.paw svg { width: 17px; height: 17px; fill: #ff9fb8; display: block; }
+.paw.lost svg { fill: #4a4550; }
+#pauseBtn { width: 38px; height: 38px; border-radius: 12px; background: #2a2c35; display: grid; place-items: center; }
+#pauseBtn svg { width: 18px; height: 18px; fill: var(--ink); }
+
+.stage { position: relative; flex: 1; min-height: 0; padding-bottom: env(safe-area-inset-bottom); }
+#game { display: block; width: 100%; height: 100%; touch-action: none; }
+
+.pad { position: absolute; right: calc(env(safe-area-inset-right) + 10px); bottom: calc(env(safe-area-inset-bottom) + 10px);
+  display: grid; grid-template-columns: repeat(3, 58px); grid-template-rows: repeat(2, 58px); gap: 6px; z-index: 5; }
+.pad[hidden] { display: none; }
+.pad button { background: rgba(255, 248, 236, .82); border-radius: 16px; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.pad button:active { background: #ffd9b8; }
+.pad svg { width: 26px; height: 26px; fill: #3a2a20; }
+.pad .u { grid-column: 2; grid-row: 1; }
+.pad .lf { grid-column: 1; grid-row: 2; } .pad .d { grid-column: 2; grid-row: 2; } .pad .rt { grid-column: 3; grid-row: 2; }
+
+.overlay { position: absolute; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center;
+  padding: calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 12px);
+  background: rgba(18, 14, 10, .5); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.overlay.on { display: flex; }
+.sheet { background: var(--sheet); color: var(--sheet-ink); border-radius: 24px; padding: 18px; width: 100%; max-width: 380px;
+  max-height: 100%; overflow: auto; box-shadow: 0 12px 40px rgba(0,0,0,.4); display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.sheet.wide { max-width: 560px; }
+h1 { margin: 2px 0 0; font-size: 28px; letter-spacing: -.01em; }
+h2 { margin: 2px 0; font-size: 22px; }
+.sub, .help, .rec { margin: 0; color: var(--sheet-muted); font-size: 14px; }
+.help { font-size: 13px; }
+.rec:empty { display: none; }
+.btn { background: var(--btn); border-radius: 14px; padding: 12px 16px; font-weight: 650; }
+.btn:active { background: var(--btn-press); }
+.btn.main { background: linear-gradient(var(--accent-2), var(--accent)); color: #fff; font-size: 21px; font-weight: 800; padding: 14px;
+  box-shadow: 0 4px 0 #d9662a; text-shadow: 0 1px 0 rgba(0,0,0,.2); }
+.btn.main:active { transform: translateY(2px); box-shadow: 0 2px 0 #d9662a; }
+.row { display: flex; gap: 8px; } .row > * { flex: 1; }
+.pick { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.pick .arrow { width: 44px; height: 44px; border-radius: 50%; background: var(--btn); font-size: 26px; font-weight: 700; line-height: 1; }
+#preview { width: 150px; height: 150px; cursor: pointer; }
+.breed-name { font-weight: 750; font-size: 18px; margin-top: -6px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; }
+.breed { background: var(--btn); border-radius: 16px; padding: 6px 4px 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; font-weight: 650; }
+.breed canvas { width: 78px; height: 78px; }
+.breed.sel { background: #ffd9b8; box-shadow: inset 0 0 0 2px var(--accent); }
+.toggle { display: flex; justify-content: space-between; align-items: center; background: var(--btn); border-radius: 14px; padding: 12px 14px; font-weight: 650; text-align: left; }
+.toggle::after { content: ""; width: 44px; height: 26px; border-radius: 13px; background: #cdb9a5; flex: none;
+  background-image: radial-gradient(circle at 13px 13px, #fff 10px, transparent 11px); transition: background .15s; }
+.toggle[aria-checked="true"]::after { background-color: var(--accent); background-image: radial-gradient(circle at 31px 13px, #fff 10px, transparent 11px); }
+.stats { font-size: 17px; margin: 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hud">
+    <div class="l">
+      <div class="stat"><small>Fase</small><b id="lvl">1</b></div>
+      <div class="stat"><small>Pontos</small><b id="score">0</b></div>
+    </div>
+    <div id="lives" role="img"></div>
+    <div class="r">
+      <div class="stat" title="Gatinhos levados para casa"><small>Salvos</small><b id="kits">0</b></div>
+      <button id="pauseBtn" aria-label="Pausar"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+    </div>
+  </header>
+
+  <div class="stage">
+    <canvas id="game" aria-label="Rua com o gatinho"></canvas>
+    <div class="pad" id="pad" hidden>
+      <button class="u" data-d="0,1" aria-label="Para frente"><svg viewBox="0 0 24 24"><path d="M12 5l7 9h-14z"/></svg></button>
+      <button class="lf" data-d="-1,0" aria-label="Esquerda"><svg viewBox="0 0 24 24"><path d="M5 12l9-7v14z"/></svg></button>
+      <button class="d" data-d="0,-1" aria-label="Para trás"><svg viewBox="0 0 24 24"><path d="M12 19l-7-9h14z"/></svg></button>
+      <button class="rt" data-d="1,0" aria-label="Direita"><svg viewBox="0 0 24 24"><path d="M19 12l-9 7V5z"/></svg></button>
+    </div>
+
+    <div class="overlay" id="menu">
+      <div class="sheet">
+        <h1>Travessia do Ik</h1>
+        <p class="sub">Atravesse a rua, encontre os gatinhos perdidos do outro lado e leve todos de volta para a caixinha.</p>
+        <div class="pick">
+          <button class="arrow" id="prevBreed" aria-label="Raça anterior">‹</button>
+          <canvas id="preview" aria-label="Seu gatinho (toque para ouvir o miau)"></canvas>
+          <button class="arrow" id="nextBreed" aria-label="Próxima raça">›</button>
+        </div>
+        <div class="breed-name" id="breedName"></div>
+        <button class="btn main" id="play">Jogar</button>
+        <div class="row">
+          <button class="btn" id="openBreeds">Escolher raça</button>
+          <button class="btn" id="openOpts">Opções</button>
+        </div>
+        <p class="rec" id="rec"></p>
+        <p class="help">Toque para pular para frente e deslize para os lados ou para trás. Teclado: setas ou WASD. Controle: direcional ou analógico, A pula.</p>
+      </div>
+    </div>
+
+    <div class="overlay" id="breeds">
+      <div class="sheet wide">
+        <h2>Escolha a raça</h2>
+        <div class="grid" id="breedGrid"></div>
+        <button class="btn" id="breedsBack">Voltar</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="opts">
+      <div class="sheet">
+        <h2>Opções</h2>
+        <button class="toggle" id="optSound" role="switch" aria-checked="true">Som</button>
+        <button class="toggle" id="optVib" role="switch" aria-checked="true">Vibração</button>
+        <button class="toggle" id="optArrows" role="switch" aria-checked="false">Setas na tela</button>
+        <button class="btn" id="optsBack">Voltar</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="pause">
+      <div class="sheet">
+        <h2>Pausa</h2>
+        <button class="btn main" id="resume">Continuar</button>
+        <button class="btn" id="restart">Recomeçar</button>
+        <button class="btn" id="pauseOpts">Opções</button>
+        <button class="btn" id="toMenu">Menu</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="over">
+      <div class="sheet">
+        <h2 id="overTitle">Acabaram as 7 vidas</h2>
+        <p class="stats" id="overStats"></p>
+        <p class="rec" id="overRec"></p>
+        <button class="btn main" id="again">Jogar de novo</button>
+        <button class="btn" id="overMenu">Menu</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="cats.js"></script>
+<script src="game.js"></script>
+<script>
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
