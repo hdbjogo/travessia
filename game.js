@@ -29,7 +29,7 @@
   const KEY = "travessia.v1";
   let data = {};
   try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { data = {}; }
-  data = Object.assign({ breed: "caramelo", sound: true, vibrate: true, arrows: false, view: "iso", best: 0, bestLevel: 0, saved: 0 }, data);
+  data = Object.assign({ breed: "caramelo", sound: true, vibrate: true, arrows: false, view: "iso", low: false, best: 0, bestLevel: 0, saved: 0 }, data);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {} };
   const breedOf = (id) => BREEDS.find((b) => b.id === id) || BREEDS[0];
 
@@ -705,7 +705,7 @@
     const look = cat ? catLook() : null;
     let P, U;
     if (three) {
-      R3D.mode = data.view;
+      R3D.mode = data.view; R3D.low = data.low;
       R3D.frame({ T, state, levelId, lanes, kittens, fish, cat: look, rescue: rescue && { xc: rescue.xc, cw: rescue.cw },
                   puddles: [...puddles].map((k) => [k % COLS, (k / COLS) | 0]) });
       c.clearRect(0, 0, W, H);
@@ -840,6 +840,14 @@
     }
     $("viewNote").textContent = failed ? "Este aparelho não conseguiu abrir o 3D; usando o desenho 2D." :
       data.view !== "2d" && !(window.R3D && R3D.ready) ? "Carregando os modelos 3D…" : "";
+    for (const btn of document.querySelectorAll("#lowSeg button")) {
+      btn.setAttribute("aria-pressed", (btn.dataset.low === "1") === data.low);
+      btn.disabled = failed;
+    }
+    const r3 = window.R3D || {};
+    $("lowNote").textContent = failed ? "" : data.view === "2d" ? "Vale para os visuais 3D (Isométrico e Por cima)." :
+      r3.setFailed ? "Não deu para baixar esses modelos agora; tente de novo com internet." :
+      r3.loading ? "Carregando os modelos…" : "";
     $("optSound").setAttribute("aria-checked", data.sound); $("optVib").setAttribute("aria-checked", data.vibrate);
     $("optArrows").setAttribute("aria-checked", data.arrows);
     $("pad").hidden = !data.arrows;
@@ -864,6 +872,14 @@
   for (const btn of document.querySelectorAll("#viewSeg button")) {
     btn.addEventListener("click", () => { data.view = btn.dataset.view; save(); refreshOpts(); });
   }
+  for (const btn of document.querySelectorAll("#lowSeg button")) {
+    btn.addEventListener("click", () => {
+      data.low = btn.dataset.low === "1"; save();
+      if (window.R3D) { R3D.low = data.low; R3D.setFailed = false; }   // a troca acontece no próximo quadro 3D
+      refreshOpts();
+    });
+  }
+  addEventListener("r3d-set", refreshOpts);
   $("pauseBtn").addEventListener("click", () => (current === "pause" ? resume() : pause()));
   $("resume").addEventListener("click", resume);
   $("restart").addEventListener("click", startGame);
@@ -1001,6 +1017,7 @@
   function start3D() {
     if (!window.R3D || R3D.started) return;
     R3D.started = true;
+    R3D.low = data.low;
     R3D.init($("gl")).then(() => { resize(); refreshOpts(); if (current === "breeds") buildBreeds(); });
   }
   addEventListener("r3d-loaded", start3D);
@@ -1017,6 +1034,7 @@
   const demo = new URLSearchParams(location.search).get("demo");
   const demoView = new URLSearchParams(location.search).get("visual");
   if (demoView) data.view = demoView;
+  if (new URLSearchParams(location.search).get("low")) data.low = true;
   if (new URLSearchParams(location.search).get("setas")) { data.arrows = true; refreshOpts(); }
   if (demo) {
     const adv = (s) => { for (let i = 0; i < s * 60; i++) update(1 / 60); };

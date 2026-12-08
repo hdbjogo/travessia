@@ -1,10 +1,11 @@
 // Offline: guarda os arquivos do jogo. Com internet busca sempre a versão nova; sem internet usa a cópia guardada.
 // Mude CACHE ao publicar mudanças.
-const CACHE = "travessia-v5";
+const CACHE = "travessia-v6";
 const RACAS = ["caramelo", "preto", "siames", "persa", "mainecoon", "sphynx", "tuxedo", "azul", "tricolor", "rajado", "bengal", "branco"];
 const FILES = ["./", "index.html", "cats.js", "game.js", "render3d.js", "vendor/three.js", "manifest.webmanifest",
                "icon-192.png", "icon-512.png", "apple-touch-icon.png",
-               "models/gatos.glb", "models/veiculos.glb", "models/cenario.glb", ...RACAS.map((r) => `models/racas/${r}.png`)];
+               "models/gatos.glb", "models/veiculos.glb", "models/cenario.glb",
+               "models/low/gatos.glb", "models/low/veiculos.glb", "models/low/cenario.glb", ...RACAS.map((r) => `models/racas/${r}.png`)];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))));

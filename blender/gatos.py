@@ -3,7 +3,8 @@
 #
 # Rodar (Blender 5.x):
 #   flatpak run --filesystem=$PWD org.blender.Blender -b --factory-startup --python-exit-code 1 -P "$PWD/blender/gatos.py"
-#   (opções depois de --: "--so-glb" pula as miniaturas, "--folha arquivo.png" renderiza todas lado a lado para conferir)
+#   (opções depois de --: "--so-glb" pula as miniaturas, "--folha arquivo.png" renderiza todas lado a lado para conferir,
+#    "--low" faz a versão low poly — poucos segmentos, faces chapadas e uma cor por face — em models/low/gatos.glb)
 #
 # Eixos no Blender: Z para cima, o gato olha para -Y. No glTF/three.js isso vira Y para cima e o gato olhando para +Z.
 # Cada gato é um "empty" gato_<id> com os filhos: corpo, cabeca (com orelhas, focinho, nariz), olhos (filho da
@@ -14,8 +15,14 @@ from mathutils import Vector, noise
 
 assert bpy.app.version >= (5, 0, 0), bpy.app.version_string
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "models")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+LOW = "--low" in ARGS
+OUT = os.path.join(ROOT, "models", "low") if LOW else os.path.join(ROOT, "models")
+
+
+def lowseg(n, k=0.4, least=4):
+    """No modo low poly, bem menos segmentos (mínimo `least`)."""
+    return max(least, round(n * k)) if LOW else n
 
 BREEDS = [  # mesmas cores do cats.js (2D)
     dict(id="caramelo", base="#e8a050", dark="#b8641f", light="#f8dcb0", pattern="tabby", eyes="#8cc63f"),
@@ -94,6 +101,8 @@ class Part:
                 f[self.tag] = t
 
     def ellipsoid(self, c, r, name, seg=(20, 14), deform=None, fluff=0.0, seed=0.0):
+        seg = (lowseg(seg[0], least=6), lowseg(seg[1]))
+
         def b(bm):
             res = bmesh.ops.create_uvsphere(bm, u_segments=seg[0], v_segments=seg[1], radius=1.0)
             for v in res["verts"]:
@@ -111,7 +120,7 @@ class Part:
         L = (b_ - a).length
 
         def b(bm):
-            res = bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=8, radius=1.0)
+            res = bmesh.ops.create_uvsphere(bm, u_segments=lowseg(seg, 0.6, 5), v_segments=lowseg(8, 0.5), radius=1.0)
             axis = (b_ - a).normalized()
             q = Vector((0, 0, 1)).rotation_difference(axis)
             for v in res["verts"]:
@@ -122,6 +131,7 @@ class Part:
     def tube(self, pts, radii, name, ring=8, steps=18):
         """Tubo liso por uma curva Catmull-Rom (rabo). Marca u (0..1) nos vértices."""
         P = [Vector(p) for p in pts]
+        ring, steps = lowseg(ring, 0.6, 5), lowseg(steps, 0.45)
 
         def cr(t):
             n = len(P) - 1
@@ -182,16 +192,29 @@ class Part:
             tag = self.tags[v.link_faces[0][self.tag]] if v.link_faces else self.tags[0]
             col = color_fn(tag, v.co + o, v[self.u], v.normal)
             cols.append([lin(x) for x in col] + [1.0])
+        if LOW:   # uma cor por face, tirada do centro dela: manchas em blocos, bem low poly
+            fcols = []
+            for f in bm.faces:
+                c = f.calc_center_median()
+                u = sum(v[self.u] for v in f.verts) / len(f.verts)
+                col = color_fn(self.tags[f[self.tag]], c + o, u, f.normal)
+                fcols.append([lin(x) for x in col] + [1.0])
         me = bpy.data.meshes.new(name)
         bm.to_mesh(me)
-        attr = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
-        for i, c in enumerate(cols):
-            attr.data[i].color = c
+        if LOW:
+            attr = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+            for p in me.polygons:
+                for li in p.loop_indices:
+                    attr.data[li].color = fcols[p.index]
+        else:
+            attr = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+            for i, c in enumerate(cols):
+                attr.data[i].color = c
         me.color_attributes.active_color = attr
         bm.free()
         me.materials.append(mat)
         for p in me.polygons:
-            p.use_smooth = smooth
+            p.use_smooth = smooth and not LOW
         ob = bpy.data.objects.new(name, me)
         bpy.context.scene.collection.objects.link(ob)
         ob.location = o
@@ -457,7 +480,7 @@ def export_glb(path, roots):
 
 def main():
     clean()
-    os.makedirs(os.path.join(OUT, "racas"), exist_ok=True)
+    os.makedirs(OUT if LOW else os.path.join(OUT, "racas"), exist_ok=True)
     cats = [make_cat(b, i * 1.0) for i, b in enumerate(BREEDS)]
     export_glb(os.path.join(OUT, "gatos.glb"), cats)
     print("GLB", os.path.getsize(os.path.join(OUT, "gatos.glb")), "bytes")
@@ -476,7 +499,7 @@ def main():
         sc.render.filepath = path
         bpy.ops.render.render(write_still=True)
         return
-    if "--so-glb" in ARGS:
+    if "--so-glb" in ARGS or LOW:   # as miniaturas do menu são só da versão normal
         return
     sc.render.resolution_x = sc.render.resolution_y = 256
     for o in sc.objects:

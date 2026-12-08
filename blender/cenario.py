@@ -3,7 +3,8 @@
 #
 # Rodar (Blender 5.x):
 #   flatpak run --filesystem=$PWD org.blender.Blender -b --factory-startup --python-exit-code 1 -P "$PWD/blender/cenario.py"
-#   (depois de --: "--folha arquivo.png" renderiza tudo lado a lado para conferir)
+#   (depois de --: "--folha arquivo.png" renderiza tudo lado a lado para conferir; "--low" faz a versão low poly —
+#    menos segmentos, chanfro de um corte só e tudo com faces chapadas — em models/low/)
 #
 # 1 unidade = 1 casa do tabuleiro. Veículos: frente para +X, centro no meio, rodas no chão (z = 0).
 # Cenário: frente das casas para -Y (no jogo, virada para a rua). O jogo troca a cor dos materiais
@@ -13,8 +14,14 @@ from mathutils import Vector, Matrix
 
 assert bpy.app.version >= (5, 0, 0), bpy.app.version_string
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "models")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+LOW = "--low" in ARGS
+OUT = os.path.join(ROOT, "models", "low") if LOW else os.path.join(ROOT, "models")
+
+
+def lowseg(n, k=0.5, least=5):
+    """No modo low poly, menos segmentos (mínimo `least`)."""
+    return max(least, round(n * k)) if LOW else n
 
 
 def lin(c):
@@ -75,7 +82,7 @@ class Build:
         mi = self._mi(mat)
         for f in new_faces:
             f.material_index = mi
-            f.smooth = not flat
+            f.smooth = not (flat or LOW)
 
     def box(self, c, s, mat, bevel=0.0, seg=2, rot=None):
         bm2 = bmesh.new()
@@ -83,14 +90,14 @@ class Build:
         for v in bm2.verts:
             v.co = Vector((v.co.x * s[0], v.co.y * s[1], v.co.z * s[2]))
         if bevel:
-            bmesh.ops.bevel(bm2, geom=list(bm2.edges), offset=min(bevel, min(s) * 0.45), segments=seg, affect="EDGES", profile=0.5)
+            bmesh.ops.bevel(bm2, geom=list(bm2.edges), offset=min(bevel, min(s) * 0.45), segments=1 if LOW else seg, affect="EDGES", profile=0.5)
         self._merge(bm2, c, mat, rot)
 
     def cyl(self, c, r, depth, mat, axis="Y", seg=12, r2=None, flat=False, bevel=0.0):
         bm2 = bmesh.new()
-        bmesh.ops.create_cone(bm2, cap_ends=True, cap_tris=False, segments=seg, radius1=r, radius2=r if r2 is None else r2, depth=depth)
+        bmesh.ops.create_cone(bm2, cap_ends=True, cap_tris=False, segments=lowseg(seg), radius1=r, radius2=r if r2 is None else r2, depth=depth)
         if bevel:
-            bmesh.ops.bevel(bm2, geom=[e for e in bm2.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > 0.6], offset=bevel, segments=2, affect="EDGES")
+            bmesh.ops.bevel(bm2, geom=[e for e in bm2.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > 0.6], offset=bevel, segments=1 if LOW else 2, affect="EDGES")
         rot = {"X": Matrix.Rotation(math.pi / 2, 3, "Y"), "Y": Matrix.Rotation(math.pi / 2, 3, "X"), "Z": Matrix.Identity(3)}[axis]
         self._merge(bm2, c, mat, rot, flat=flat)
 
@@ -99,7 +106,7 @@ class Build:
         if ico:
             bmesh.ops.create_icosphere(bm2, subdivisions=ico, radius=1.0)
         else:
-            bmesh.ops.create_uvsphere(bm2, u_segments=seg[0], v_segments=seg[1], radius=1.0)
+            bmesh.ops.create_uvsphere(bm2, u_segments=lowseg(seg[0]), v_segments=lowseg(seg[1], least=4), radius=1.0)
         rr = r if isinstance(r, (tuple, list)) else (r, r, r)
         for v in bm2.verts:
             v.co = Vector((v.co.x * rr[0], v.co.y * rr[1], v.co.z * rr[2]))

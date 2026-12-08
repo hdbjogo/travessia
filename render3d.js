@@ -2,14 +2,17 @@
 // A lógica continua toda no game.js; a cada quadro ele chama R3D.frame(estado) e usa R3D.project para
 // desenhar balões, pontos e estrelinhas por cima (no canvas 2D transparente).
 // Mundo: x = coluna (centro da casa em c + 0.5), z = -linha (linha 0 = calçada de baixo), y para cima.
+// Dois conjuntos de modelos: arredondados (models/) e low poly (models/low/), trocados por R3D.low; o segundo só é
+// baixado quando escolhido. Trocar remonta o mundo inteiro (o grupo `world`), as luzes ficam.
 import * as THREE from "./vendor/three.js";
 
 const R3D = (window.R3D = { ready: false, failed: false, mode: "iso", ppu: 40 });
 const COLS = 9, ROWS = 13, MID = 6, TOP = 12, BOX_C = 8, X0 = -26, X1 = 35, WX = X1 - X0;
 const groundY = (row) => { const r = Math.round(row); return r === 0 || r >= TOP ? 0.08 : r === MID ? 0.06 : 0; };
 
-let renderer, scene, cam, sun, W = 1, H = 1;
-const tpl = { cats: {}, vehicles: {}, props: {} };
+let renderer, scene, world, cam, sun, W = 1, H = 1;
+let tpl = null;                  // conjunto de modelos em uso (ver loadSet)
+const sets = {};                 // conjuntos já carregados, por low (true/false)
 const camState = { target: new THREE.Vector3(4.5, 0, -6), mode: null, last: 0 };
 
 // ── texturas desenhadas em canvas ──
@@ -79,7 +82,7 @@ function mergeStatics() {                // tudo o que não se mexe vira uma mal
   for (const o of statics) {
     o.updateMatrixWorld(true);
     o.traverse((m) => { if (m.isMesh) { const b = buckets.get(m.material) || []; b.push(bare(m)); buckets.set(m.material, b); } });
-    scene.remove(o);
+    world.remove(o);
   }
   for (const [mat, list] of buckets) { const g = merge(list); if (g) mesh(g, mat, 0, 0, 0, "rc"); }
   statics = [];
@@ -90,7 +93,7 @@ function mesh(geo, mat, x, y, z, shadow = "r") {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   m.receiveShadow = shadow.includes("r"); m.castShadow = shadow.includes("c");
-  scene.add(m);
+  world.add(m);
   return m;
 }
 function place(name, x, y, z, ry = 0, s = 1, still = false) {
@@ -99,7 +102,7 @@ function place(name, x, y, z, ry = 0, s = 1, still = false) {
   const o = src.clone(true);
   o.position.set(x, y, z); o.rotation.set(0, ry, 0); o.scale.setScalar(s);
   o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-  scene.add(o);
+  world.add(o);
   if (still) statics.push(o);
   return o;
 }
@@ -140,8 +143,11 @@ function buildStatic() {
 }
 
 // ── carros ──
-const paints = new Map(), lamps = {};
-function paint(hex) { if (!paints.has(hex)) { const m = tpl.paint.clone(); m.color.set(hex); paints.set(hex, m); } return paints.get(hex); }
+function paint(hex) {
+  const p = tpl.paints;
+  if (!p.has(hex)) { const m = tpl.paint.clone(); m.color.set(hex); p.set(hex, m); }
+  return p.get(hex);
+}
 function compileVehicle(o) {             // pintura + lanternas + resto (cores fixas embutidas nos vértices)
   o.updateMatrixWorld(true);
   const p = [], l = [], r = [];
@@ -157,8 +163,8 @@ function makeVehicle(v) {
   const add = (geo, mat) => { if (!geo) return null; const m = new THREE.Mesh(geo, mat); m.position.x = -t.cx; m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
   add(t.geo.rest, tpl.vehicleMat);
   add(t.geo.paint, paint(color));
-  const lamp = add(t.geo.lamp, lamps.off);
-  scene.add(g);
+  const lamp = add(t.geo.lamp, tpl.lamps.off);
+  world.add(g);
   g.userData = { lampMeshes: lamp ? [lamp] : [], braking: false };
   return g;
 }
@@ -174,7 +180,7 @@ function makeCat(breedId, scale) {
   const holder = new THREE.Group(), body = src.clone(true);
   body.position.set(0, 0, 0);
   body.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-  holder.add(body); scene.add(holder);
+  holder.add(body); world.add(holder);
   holder.userData = { body, parts: partsOf(body), base: body.scale.x * scale, ph: Math.random() * 6 };
   body.scale.setScalar(holder.userData.base);
   return holder;
@@ -194,7 +200,7 @@ function poseCat(h, o, T) {
 
 // ── estado por fase ──
 let built = { level: -1, breed: null }, vehicles = [], kittens3 = [], boxKits = [], fish3 = [], puddles3 = [], player = null;
-function clearList(list) { for (const o of list) scene.remove(o); list.length = 0; }
+function clearList(list) { for (const o of list) world.remove(o); list.length = 0; }
 function rebuild(S) {
   clearList(vehicles); clearList(kittens3); clearList(boxKits); clearList(fish3); clearList(puddles3);
   for (const l of S.lanes) for (const v of l.vehicles) { const g = makeVehicle(v); g.userData.v = v; g.userData.lane = l; vehicles.push(g); }
@@ -207,7 +213,7 @@ function rebuild(S) {
     const o = place("poca", c + 0.5, 0.072, -r, Math.random() * 6, 1.15);
     o.traverse((m) => { if (m.isMesh) { m.material = tpl.water; m.castShadow = false; } });
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 28).rotateX(-Math.PI / 2), tpl.ripple.clone());
-    ring.position.set(c + 0.5, 0.078, -r); scene.add(ring);
+    ring.position.set(c + 0.5, 0.078, -r); world.add(ring);
     puddles3.push(o, ring);
   }
   built.level = S.levelId;
@@ -265,15 +271,16 @@ R3D.resize = (w, h, dpr) => {
 R3D.frame = (S) => {
   const now = performance.now(), dt = Math.min(0.1, (now - (camState.last || now)) / 1000);
   camState.last = now;
+  if (!!R3D.low !== tpl.low && !R3D.loading && !R3D.setFailed) switchSet(!!R3D.low);
   if (S.levelId !== built.level) rebuild(S);
-  if (!player || built.breed !== S.cat.breed) { if (player) scene.remove(player); player = makeCat(S.cat.breed, 1.05); built.breed = S.cat.breed; }
+  if (!player || built.breed !== S.cat.breed) { if (player) world.remove(player); player = makeCat(S.cat.breed, 1.05); built.breed = S.cat.breed; }
   for (const g of vehicles) {
     const { v, lane } = g.userData;
     g.position.set(v.x + v.len / 2, 0, -lane.row);
     g.rotation.y = lane.dir > 0 ? 0 : Math.PI;
     if (g.userData.braking !== v.braking) {
       g.userData.braking = v.braking;
-      for (const m of g.userData.lampMeshes) m.material = v.braking ? lamps.on : lamps.off;
+      for (const m of g.userData.lampMeshes) m.material = v.braking ? tpl.lamps.on : tpl.lamps.off;
     }
   }
   poseCat(player, S.cat, S.T);
@@ -322,31 +329,61 @@ R3D.init = async (canvas) => {
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
   scene.add(sun, sun.target);
   try {
-    const loader = new THREE.GLTFLoader();
-    const [gc, gv, gp] = await Promise.all(["gatos", "veiculos", "cenario"].map((n) => loader.loadAsync(`models/${n}.glb`)));
-    for (const o of gc.scene.children) if (o.name.startsWith("gato_")) tpl.cats[o.name.slice(5)] = o;
-    for (const o of gv.scene.children) {
-      const box = new THREE.Box3().setFromObject(o);
-      tpl.vehicles[o.name] = { geo: compileVehicle(o), cx: (box.min.x + box.max.x) / 2 };
-      o.traverse((m) => {
-        if (!m.isMesh) return;
-        if (m.material.name === "pintura") tpl.paint = m.material;
-        if (m.material.name === "lanterna" && !lamps.off) {
-          lamps.off = m.material; lamps.on = m.material.clone();
-          lamps.on.emissive.set("#ff2020"); lamps.on.emissiveIntensity = 2.2; lamps.on.color.set("#ff4040");
-        }
-      });
-    }
-    for (const o of gp.scene.children) tpl.props[o.name] = o;
-    tpl.vehicleMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
-    tpl.water = new THREE.MeshStandardMaterial({ color: "#4f9fe0", roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false });
-    tpl.ripple = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.5, depthWrite: false });
-    buildStatic();
+    const low = !!R3D.low;
+    sets[low] = await loadSet(low);
+    useSet(sets[low]);
     R3D.ready = true;
   } catch (e) {
     console.error("3D indisponível:", e);
     R3D.failed = true;
   }
 };
+
+// ── conjuntos de modelos ──
+let loader = null;
+async function loadSet(low) {
+  loader ||= new THREE.GLTFLoader();
+  const dir = low ? "models/low/" : "models/";
+  const [gc, gv, gp] = await Promise.all(["gatos", "veiculos", "cenario"].map((n) => loader.loadAsync(`${dir}${n}.glb`)));
+  const t = { low, cats: {}, vehicles: {}, props: {}, paints: new Map(), lamps: {} };
+  for (const o of gc.scene.children) if (o.name.startsWith("gato_")) t.cats[o.name.slice(5)] = o;
+  for (const o of gv.scene.children) {
+    const box = new THREE.Box3().setFromObject(o);
+    t.vehicles[o.name] = { geo: compileVehicle(o), cx: (box.min.x + box.max.x) / 2 };
+    o.traverse((m) => {
+      if (!m.isMesh) return;
+      if (m.material.name === "pintura") t.paint = m.material;
+      if (m.material.name === "lanterna" && !t.lamps.off) {
+        t.lamps.off = m.material; t.lamps.on = m.material.clone();
+        t.lamps.on.emissive.set("#ff2020"); t.lamps.on.emissiveIntensity = 2.2; t.lamps.on.color.set("#ff4040");
+      }
+    });
+  }
+  for (const o of gp.scene.children) t.props[o.name] = o;
+  t.vehicleMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
+  t.water = new THREE.MeshStandardMaterial({ color: "#4f9fe0", roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false });
+  t.ripple = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.5, depthWrite: false });
+  return t;
+}
+function useSet(t) {                     // monta o mundo de novo com os modelos de t
+  if (world) {
+    scene.remove(world);
+    world.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); for (const mt of [].concat(m.material)) if (mt.map) mt.map.dispose(); } });
+  }
+  tpl = t;
+  world = new THREE.Group();
+  scene.add(world);
+  zebra = []; dim = []; vehicles = []; kittens3 = []; boxKits = []; fish3 = []; puddles3 = []; player = null;
+  built = { level: -1, breed: null };
+  buildStatic();
+}
+function switchSet(low) {                // baixa (se preciso) e troca; enquanto isso o conjunto atual continua na tela
+  R3D.loading = true;
+  window.dispatchEvent(new Event("r3d-set"));
+  (sets[low] ? Promise.resolve(sets[low]) : loadSet(low).then((t) => (sets[low] = t)))
+    .then(useSet)
+    .catch((e) => { console.error("modelos indisponíveis:", e); R3D.setFailed = true; })
+    .finally(() => { R3D.loading = false; window.dispatchEvent(new Event("r3d-set")); });
+}
 
 window.dispatchEvent(new Event("r3d-loaded"));
