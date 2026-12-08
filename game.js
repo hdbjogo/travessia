@@ -29,7 +29,7 @@
   const KEY = "travessia.v1";
   let data = {};
   try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { data = {}; }
-  data = Object.assign({ breed: "caramelo", sound: true, vibrate: true, arrows: false, best: 0, bestLevel: 0, saved: 0 }, data);
+  data = Object.assign({ breed: "caramelo", sound: true, vibrate: true, arrows: false, view: "iso", best: 0, bestLevel: 0, saved: 0 }, data);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {} };
   const breedOf = (id) => BREEDS.find((b) => b.id === id) || BREEDS[0];
 
@@ -95,6 +95,7 @@
     cell = Math.max(14, Math.floor(Math.min(W / COLS, H / ROWS)));
     ox = Math.round((W - COLS * cell) / 2); oy = Math.round((H - ROWS * cell) / 2);
     bg = null;
+    if (window.R3D && R3D.resize) R3D.resize(W, H, DPR);
   }
   const X = (x) => ox + x * cell;                       // x em casas (0 = borda esquerda do tabuleiro)
   const Y = (r) => oy + (ROWS - r - 0.5) * cell;       // meio da linha r (aceita fração)
@@ -106,7 +107,7 @@
   let level = 1, score = 0, lives = MAX_LIVES, savedRun = 0;
   let lanes = [], laneAt = {}, puddles = new Set(), fish = [], kittens = [];
   let cat = null, rescue = null, hitT = 0, doneT = 0, levelT = 0, honkCD = 0, fast = false;
-  let particles = [], popups = [], banner = null;
+  let particles = [], popups = [], banner = null, levelId = 0;
   const cellKey = (c, r) => r * COLS + c;
   const blocked = (c, r) => puddles.has(cellKey(c, r)) || (c === BOX_C && r === 0);
 
@@ -134,7 +135,7 @@
   }
 
   function startLevel(lv) {
-    level = lv;
+    level = lv; levelId++;
     makeLanes(lv);
     puddles = new Set();
     const nP = lv < 3 ? 1 : 2;                       // poças no canteiro: gato não pisa na água
@@ -159,10 +160,10 @@
 
   function showBanner(title, sub = "", time = 1.6) { banner = { title, sub, t: time, max: time }; }
   function popup(x, y, text, color = "#fff") { popups.push({ x, y, text, color, t: 0 }); }
-  function burst(x, y, type, n) {
+  function burst(x, y, type, n, h = 0.4) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, v = 0.6 + Math.random() * 1.2;
-      particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.abs(Math.sin(a)) * v + 0.6, life: 0.9 + Math.random() * 0.5, t: 0, type });
+      particles.push({ x, y, h, vx: Math.cos(a) * v, vy: Math.abs(Math.sin(a)) * v + 0.6, life: 0.9 + Math.random() * 0.5, t: 0, type });
     }
   }
 
@@ -188,7 +189,7 @@
     for (const f of fish) {
       if (!f.got && f.c === cat.col && f.r === cat.row) {
         f.got = true; score += 50; hud(); Sfx.fish();
-        popup(f.c + 0.5, f.r + 0.4, "+50 peixinho!", "#ffe27a"); burst(f.c + 0.5, f.r, "spark", 10);
+        popup(f.c + 0.5, f.r + 0.4, "+50 peixinho!", "#ffe27a"); burst(f.c + 0.5, f.r, "spark", 10, 0.3);
       }
     }
     if (cat.row === TOP) { startRescue(); return; }
@@ -214,7 +215,7 @@
     cat.col = Math.round(x - 0.5); cat.row = row; cat.fc = cat.col; cat.fr = row; cat.p = 1; cat.queued = null;
     lives--; state = "hit"; hitT = 1.3;
     Sfx.bonk(); buzz([60, 40, 90]);
-    burst(x, row + 0.3, "star", 8);
+    burst(x, row, "star", 8, 0.5);
     popup(x, row + 0.6, pick(["Ai!", "Miau!", "Ui!"]), "#ffd0d0");
     hud();
   }
@@ -267,7 +268,7 @@
     rescue = { phase: "gather", t: 0, xc, pl, S0, catS: S0, catEnd: pl.cum[pts.length - 2], lead: 0, cw: 0, GAP, stopping: true, doneAt: 0 };
     cat.face = "front"; cat.happy = true;
     kittens.forEach((k, i) => { Sfx.meow(1.5 + Math.random() * 0.3, 0.12, 0.15 + i * 0.18); k.bubble = 1.2; k.bubbleDelay = 0.15 + i * 0.18; });
-    burst(cc + 0.5, TOP + 0.3, "heart", 6);
+    burst(cc + 0.5, TOP, "heart", 6, 0.7);
     hud();
   }
 
@@ -312,7 +313,7 @@
         if (s >= R.pl.len - 1e-3) {
           k.saved = true; k.savedAt = T; score += 100; savedRun++;
           Sfx.meow(1.6 + Math.random() * 0.3, 0.16);
-          burst(BOX_C + 0.5, 0.4, "heart", 5); popup(BOX_C + 0.3, 0.9, "+100", "#ffd6e4");
+          burst(BOX_C + 0.5, 0, "heart", 5, 0.6); popup(BOX_C + 0.3, 0.9, "+100", "#ffd6e4");
           hud();
         }
       }
@@ -416,7 +417,7 @@
         if (k.nextMeow <= 0) { k.nextMeow = 3 + Math.random() * 5; k.bubble = 1.1; if (state === "play" && Math.random() < 0.35) Sfx.meow(1.7, 0.05); }
       }
     }
-    for (const p of particles) { p.t += dt; p.x += p.vx * dt * 0.5; p.y += p.vy * dt; p.vy -= (p.type === "heart" ? 0.2 : 2.2) * dt; }
+    for (const p of particles) { p.t += dt; p.x += p.vx * dt * 0.5; p.h += p.vy * dt; p.vy -= (p.type === "heart" ? 0.2 : 2.2) * dt; }
     particles = particles.filter((p) => p.t < p.life);
     for (const p of popups) p.t += dt;
     popups = popups.filter((p) => p.t < 1.1);
@@ -621,9 +622,8 @@
     c.restore();
   }
 
-  function draw() {
+  function drawWorld(look) {
     const c = cx;
-    c.setTransform(DPR, 0, 0, DPR, 0, 0);
     if (!bg) bg = buildBg();
     c.drawImage(bg, 0, 0, W, H);
 
@@ -673,67 +673,91 @@
     // filhotes (os que ainda não entraram na caixa), do fundo para a frente
     const live = kittens.filter((k) => !k.saved).sort((a, b) => b.y - a.y);
     for (const k of live) {
-      const o = { t: T + k.ph, lift: k.lift || 0, view: k.face === "up" ? "back" : "front", side: k.side || 1,
-                  blink: (T + k.ph) % 4 < 0.12, meow: k.bubble > 0.6 && k.bubbleDelay <= 0, happy: state === "rescue" && k.face === "front" && !k.lift };
-      paintCat(k.breed, k.x, k.y, 0.72, o);
-      if (k.bubble > 0 && !(k.bubbleDelay > 0) && (state !== "rescue" || rescue.phase === "gather")) {
-        const bx = X(k.x), by = Y(k.y) - cell * 0.62;
-        c.font = `700 ${Math.round(cell * 0.24)}px system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
-        const tw = c.measureText("miau!").width + cell * 0.2;
-        c.fillStyle = "rgba(255,255,255,.92)"; rr(c, bx - tw / 2, by - cell * 0.17, tw, cell * 0.34, cell * 0.12); c.fill();
-        c.fillStyle = "#6a4b3b"; c.fillText("miau!", bx, by + 1);
-      }
+      paintCat(k.breed, k.x, k.y, 0.72, { t: T + k.ph, lift: k.lift || 0, view: k.face === "up" ? "back" : "front", side: k.side || 1,
+        blink: (T + k.ph) % 4 < 0.12, meow: k.bubble > 0.6 && k.bubbleDelay <= 0, happy: state === "rescue" && k.face === "front" && !k.lift });
     }
-
-    // gato
-    if (cat && state !== "menu") {
-      const mine = breedOf(data.breed);
-      let x, y, lift = 0;
-      if (state === "rescue" || state === "done") { x = cat.rx ?? cat.col + 0.5; y = cat.ry ?? cat.row; lift = state === "rescue" && rescue.phase === "walk" ? Math.abs(Math.sin(cat.ph || 0)) * 0.14 : 0; }
-      else { const p = catPos(); x = p.x; y = p.y; lift = Math.sin(Math.PI * cat.p) * 0.3; }
-      if (state === "hit") lift = Math.abs(Math.sin((1.3 - hitT) * 7)) * 0.35 * (hitT / 1.3);
-      if (cat.shake) x += Math.sin(cat.shake * 60) * 0.05;
-      const visible = !(cat.blinkT > 0 && Math.floor(cat.blinkT * 10) % 2 === 0);
-      if (visible) {
-        paintCat(mine, x, y, 1.1, {
-          t: T, lift, view: cat.face === "up" ? "back" : "front", side: cat.side,
-          dizzy: state === "hit", happy: !!cat.happy && state !== "hit", blink: T % 3.7 < 0.12,
-        });
-      }
-      if (state === "hit") {
-        c.fillStyle = "#ffe066";
-        for (let i = 0; i < 3; i++) { const a = T * 5 + (i * Math.PI * 2) / 3; star(c, X(x) + Math.cos(a) * cell * 0.32, Y(y) - cell * 0.5 + Math.sin(a) * cell * 0.1 - lift * cell, cell * 0.09, a); }
-      }
-    } else if (cat && state === "menu") {
-      paintCat(breedOf(data.breed), START_C + 0.5, 0, 1.1, { t: T, view: "back" });
+    if (look && look.visible) {
+      paintCat(breedOf(look.breed), look.x, look.y, 1.1, { t: T, lift: look.lift, view: look.face === "up" ? "back" : "front", side: look.side,
+        dizzy: look.dizzy, happy: look.happy, blink: look.blink });
     }
+  }
 
+  // como o gato aparece agora (o mesmo para o 2D e o 3D)
+  function catLook() {
+    if (state === "menu") return { x: START_C + 0.5, y: 0, lift: 0, face: "up", side: 1, visible: true, breed: data.breed };
+    let x, y, lift = 0;
+    if (state === "rescue" || state === "done") {
+      x = cat.rx ?? cat.col + 0.5; y = cat.ry ?? cat.row;
+      lift = state === "rescue" && rescue.phase === "walk" ? Math.abs(Math.sin(cat.ph || 0)) * 0.14 : 0;
+    } else { const p = catPos(); x = p.x; y = p.y; lift = Math.sin(Math.PI * cat.p) * 0.3; }
+    if (state === "hit") lift = Math.abs(Math.sin((1.3 - hitT) * 7)) * 0.35 * (hitT / 1.3);
+    if (cat.shake) x += Math.sin(cat.shake * 60) * 0.05;
+    return { x, y, lift, face: cat.face, side: cat.side, dizzy: state === "hit", happy: !!cat.happy && state !== "hit",
+             blink: T % 3.7 < 0.12, visible: !(cat.blinkT > 0 && Math.floor(cat.blinkT * 10) % 2 === 0), breed: data.breed };
+  }
+
+  let was3d = null;
+  const use3d = () => data.view !== "2d" && window.R3D && R3D.ready;
+  function draw() {
+    const c = cx, three = use3d();
+    if (three !== was3d) { was3d = three; $("gl").style.visibility = three ? "visible" : "hidden"; }
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const look = cat ? catLook() : null;
+    let P, U;
+    if (three) {
+      R3D.mode = data.view;
+      R3D.frame({ T, state, levelId, lanes, kittens, fish, cat: look, rescue: rescue && { xc: rescue.xc, cw: rescue.cw },
+                  puddles: [...puddles].map((k) => [k % COLS, (k / COLS) | 0]) });
+      c.clearRect(0, 0, W, H);
+      P = R3D.project; U = R3D.ppu;
+    } else {
+      drawWorld(look);
+      P = (x, y, h = 0) => [X(x), Y(y) - h * cell]; U = cell;
+    }
+    drawOverlay(c, P, U, look, three);
+  }
+
+  // por cima de tudo: balões de miau, estrelinhas de tontura, partículas, pontos e avisos
+  function drawOverlay(c, P, U, look, three) {
+    const F = Math.min(U, 64, W / 8);
+    c.textAlign = "center"; c.textBaseline = "middle";
+    for (const k of kittens) {
+      if (k.saved || !(k.bubble > 0) || k.bubbleDelay > 0 || (state === "rescue" && rescue.phase !== "gather")) continue;
+      const [bx, by] = P(k.x, k.y, (three ? 0.78 : 0.62) + (k.lift || 0));
+      c.font = `700 ${Math.round(F * 0.24)}px system-ui, sans-serif`;
+      const tw = c.measureText("miau!").width + F * 0.2;
+      c.fillStyle = "rgba(255,255,255,.92)"; rr(c, bx - tw / 2, by - F * 0.17, tw, F * 0.34, F * 0.12); c.fill();
+      c.fillStyle = "#6a4b3b"; c.fillText("miau!", bx, by + 1);
+    }
+    if (look && look.dizzy) {
+      c.fillStyle = "#ffe066";
+      const [hx, hy] = P(look.x, look.y, (three ? 0.95 : 0.5) + look.lift);
+      for (let i = 0; i < 3; i++) { const a = T * 5 + (i * Math.PI * 2) / 3; star(c, hx + Math.cos(a) * F * 0.32, hy + Math.sin(a) * F * 0.1, F * 0.09, a); }
+    }
     for (const p of particles) {
-      const a = 1 - p.t / p.life, x = X(p.x), y = Y(p.y);
+      const a = 1 - p.t / p.life, [x, y] = P(p.x, p.y, p.h);
       c.globalAlpha = Math.max(0, a);
-      if (p.type === "heart") { c.fillStyle = "#ff5d8f"; heart(c, x, y, cell * 0.18); }
-      else if (p.type === "star") { c.fillStyle = "#ffe066"; star(c, x, y, cell * 0.1, p.t * 6); }
-      else { c.fillStyle = "#fff3a6"; star(c, x, y, cell * 0.07, p.t * 8); }
+      if (p.type === "heart") { c.fillStyle = "#ff5d8f"; heart(c, x, y, F * 0.18); }
+      else if (p.type === "star") { c.fillStyle = "#ffe066"; star(c, x, y, F * 0.1, p.t * 6); }
+      else { c.fillStyle = "#fff3a6"; star(c, x, y, F * 0.07, p.t * 8); }
       c.globalAlpha = 1;
     }
-    c.textAlign = "center"; c.textBaseline = "middle";
     for (const p of popups) {
-      const a = 1 - p.t / 1.1;
+      const a = 1 - p.t / 1.1, [x, y] = P(p.x, p.y, 0.35 + p.t * 0.7);
       c.globalAlpha = Math.max(0, a);
-      c.font = `800 ${Math.round(cell * 0.3)}px system-ui, sans-serif`;
-      c.lineWidth = Math.max(2, cell * 0.07); c.strokeStyle = "rgba(30,20,20,.75)";
-      const y = Y(p.y + p.t * 0.7);
-      c.strokeText(p.text, X(p.x), y); c.fillStyle = p.color; c.fillText(p.text, X(p.x), y);
+      c.font = `800 ${Math.round(F * 0.3)}px system-ui, sans-serif`;
+      c.lineWidth = Math.max(2, F * 0.07); c.strokeStyle = "rgba(30,20,20,.75)";
+      c.strokeText(p.text, x, y); c.fillStyle = p.color; c.fillText(p.text, x, y);
       c.globalAlpha = 1;
     }
     if (banner) {
       const k = banner.t / banner.max, a = Math.min(1, (1 - k) * 6, k * 5);
       c.globalAlpha = clamp(a, 0, 1);
-      const bw = Math.min(W - 24, cell * 8), bh = cell * (banner.sub ? 1.55 : 1.05), bx = (W - bw) / 2, by = Y(MID) - bh / 2;
-      c.fillStyle = "rgba(255,248,236,.95)"; rr(c, bx, by, bw, bh, cell * 0.3); c.fill();
-      c.fillStyle = "#3a2a20"; c.font = `800 ${Math.round(cell * 0.48)}px system-ui, sans-serif`;
-      c.fillText(banner.title, W / 2, by + cell * 0.5);
-      if (banner.sub) { c.fillStyle = "#8b6a55"; c.font = `600 ${Math.round(cell * 0.27)}px system-ui, sans-serif`; c.fillText(banner.sub, W / 2, by + cell * 1.1); }
+      const bw = Math.min(W - 24, F * 8), bh = F * (banner.sub ? 1.55 : 1.05), bx = (W - bw) / 2, by = H / 2 - bh / 2;
+      c.fillStyle = "rgba(255,248,236,.95)"; rr(c, bx, by, bw, bh, F * 0.3); c.fill();
+      c.fillStyle = "#3a2a20"; c.font = `800 ${Math.round(F * 0.48)}px system-ui, sans-serif`;
+      c.fillText(banner.title, W / 2, by + F * 0.5);
+      if (banner.sub) { c.fillStyle = "#8b6a55"; c.font = `600 ${Math.round(F * 0.27)}px system-ui, sans-serif`; c.fillText(banner.sub, W / 2, by + F * 1.1); }
       c.globalAlpha = 1;
     }
   }
@@ -773,10 +797,20 @@
     const i = BREEDS.findIndex((b) => b.id === data.breed);
     data.breed = BREEDS[(i + d + BREEDS.length) % BREEDS.length].id; save(); refreshMenu();
   }
+  // miniaturas renderizadas no Blender (models/racas/<id>.png), usadas nos visuais 3D
+  const thumbs = {};
+  for (const b of BREEDS) { const im = new Image(); im.src = `models/racas/${b.id}.png`; im.onload = () => { if (current === "breeds") buildBreeds(); }; thumbs[b.id] = im; }
+  const art3d = () => data.view !== "2d" && !(window.R3D && R3D.failed);
   function drawPreview(canvas, b, t, o = {}) {
     const c = canvas.getContext("2d"), r = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
     if (canvas.width !== Math.round(w * r)) { canvas.width = Math.round(w * r); canvas.height = Math.round(h * r); }
     c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, w, h);
+    const im = thumbs[b.id];
+    if (art3d() && im && im.complete && im.naturalWidth) {
+      const k = 1 + (o.meow ? 0.06 : 0), bob = Math.abs(Math.sin(t * 2.2)) * h * 0.02;
+      c.drawImage(im, (w - w * k) / 2, (h - h * k) / 2 - bob, w * k, h * k);
+      return;
+    }
     c.translate(w / 2, h * 0.56); c.scale(h * 0.95, h * 0.95);
     drawCat(c, b, Object.assign({ t, blink: t % 3.4 < 0.12 }, o));
   }
@@ -797,6 +831,14 @@
     }
   }
   function refreshOpts() {
+    const failed = window.R3D && R3D.failed;
+    if (failed && data.view !== "2d") data.view = "2d";
+    for (const btn of document.querySelectorAll("#viewSeg button")) {
+      btn.setAttribute("aria-pressed", btn.dataset.view === data.view);
+      btn.disabled = failed && btn.dataset.view !== "2d";
+    }
+    $("viewNote").textContent = failed ? "Este aparelho não conseguiu abrir o 3D; usando o desenho 2D." :
+      data.view !== "2d" && !(window.R3D && R3D.ready) ? "Carregando os modelos 3D…" : "";
     $("optSound").setAttribute("aria-checked", data.sound); $("optVib").setAttribute("aria-checked", data.vibrate);
     $("optArrows").setAttribute("aria-checked", data.arrows);
     $("pad").hidden = !data.arrows;
@@ -818,6 +860,9 @@
   $("optSound").addEventListener("click", () => { data.sound = !data.sound; save(); refreshOpts(); Sfx.unlock(); if (data.sound) Sfx.meow(1.2, 0.15); });
   $("optVib").addEventListener("click", () => { data.vibrate = !data.vibrate; save(); refreshOpts(); buzz(60); });
   $("optArrows").addEventListener("click", () => { data.arrows = !data.arrows; save(); refreshOpts(); });
+  for (const btn of document.querySelectorAll("#viewSeg button")) {
+    btn.addEventListener("click", () => { data.view = btn.dataset.view; save(); refreshOpts(); });
+  }
   $("pauseBtn").addEventListener("click", () => (current === "pause" ? resume() : pause()));
   $("resume").addEventListener("click", resume);
   $("restart").addEventListener("click", startGame);
@@ -923,6 +968,15 @@
     requestAnimationFrame(frame);
   }
 
+  // 3D (render3d.js é um módulo e carrega depois): enquanto não fica pronto, ou se falhar, usa o 2D
+  function start3D() {
+    if (!window.R3D || R3D.started) return;
+    R3D.started = true;
+    R3D.init($("gl")).then(() => { resize(); refreshOpts(); if (current === "breeds") buildBreeds(); });
+  }
+  addEventListener("r3d-loaded", start3D);
+  start3D();
+
   new ResizeObserver(resize).observe(cv);
   resize();
   startLevel(1);
@@ -932,6 +986,8 @@
 
   // para testes/capturas: ?demo=jogo | resgate&t=3 | racas | fim
   const demo = new URLSearchParams(location.search).get("demo");
+  const demoView = new URLSearchParams(location.search).get("visual");
+  if (demoView) data.view = demoView;
   if (demo) {
     const adv = (s) => { for (let i = 0; i < s * 60; i++) update(1 / 60); };
     if (demo === "racas") openOverlay("breeds");
@@ -944,6 +1000,7 @@
       }
       if (demo === "batida") { const l = laneAt[3]; Object.assign(cat, { col: 4, row: 3, fc: 4, fr: 3, p: 1 }); l.vehicles[0].x = 4.2; checkHit(); adv(0.3); }
       if (demo === "fim") gameOver();
+      if (new URLSearchParams(location.search).get("stats")) setInterval(() => { document.title = `calls=${window.R3D && R3D.calls} tris=${window.R3D && R3D.tris}`; }, 500);
     }
   }
   requestAnimationFrame(frame);

@@ -47,7 +47,8 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #pauseBtn svg { width: 18px; height: 18px; fill: var(--ink); }
 
 .stage { position: relative; flex: 1; min-height: 0; padding-bottom: env(safe-area-inset-bottom); }
-#game { display: block; width: 100%; height: 100%; touch-action: none; }
+#game, #gl { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+#gl { visibility: hidden; }
 
 .pad { position: absolute; right: calc(env(safe-area-inset-right) + 10px); bottom: calc(env(safe-area-inset-bottom) + 10px);
   display: grid; grid-template-columns: repeat(3, 58px); grid-template-rows: repeat(2, 58px); gap: 6px; z-index: 5; }
@@ -89,6 +90,13 @@ h2 { margin: 2px 0; font-size: 22px; }
   background-image: radial-gradient(circle at 13px 13px, #fff 10px, transparent 11px); transition: background .15s; }
 .toggle[aria-checked="true"]::after { background-color: var(--accent); background-image: radial-gradient(circle at 31px 13px, #fff 10px, transparent 11px); }
 .stats { font-size: 17px; margin: 0; }
+.seg { display: flex; flex-direction: column; gap: 6px; background: var(--btn); border-radius: 14px; padding: 10px 12px; text-align: left; font-weight: 650; }
+.seg-btns { display: flex; gap: 4px; background: #e6d3bd; border-radius: 11px; padding: 3px; }
+.seg-btns button { flex: 1; padding: 8px 4px; border-radius: 9px; font-size: 14px; font-weight: 650; color: var(--sheet-muted); }
+.seg-btns button[aria-pressed="true"] { background: #fff; color: var(--sheet-ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.seg-btns button:disabled { opacity: .4; }
+.seg small { color: var(--sheet-muted); font-weight: 500; font-size: 12px; }
+.seg small:empty { display: none; }
 </style>
 </head>
 <body>
@@ -106,6 +114,7 @@ h2 { margin: 2px 0; font-size: 22px; }
   </header>
 
   <div class="stage">
+    <canvas id="gl" aria-hidden="true"></canvas>
     <canvas id="game" aria-label="Rua com o gatinho"></canvas>
     <div class="pad" id="pad" hidden>
       <button class="u" data-d="0,1" aria-label="Para frente"><svg viewBox="0 0 24 24"><path d="M12 5l7 9h-14z"/></svg></button>
@@ -145,6 +154,15 @@ h2 { margin: 2px 0; font-size: 22px; }
     <div class="overlay" id="opts">
       <div class="sheet">
         <h2>Opções</h2>
+        <div class="seg">
+          <span>Visual</span>
+          <div class="seg-btns" id="viewSeg" role="group" aria-label="Visual">
+            <button data-view="iso" aria-pressed="false">Isométrico</button>
+            <button data-view="top" aria-pressed="false">Por cima</button>
+            <button data-view="2d" aria-pressed="false">2D</button>
+          </div>
+          <small id="viewNote"></small>
+        </div>
         <button class="toggle" id="optSound" role="switch" aria-checked="true">Som</button>
         <button class="toggle" id="optVib" role="switch" aria-checked="true">Vibração</button>
         <button class="toggle" id="optArrows" role="switch" aria-checked="false">Setas na tela</button>
@@ -175,6 +193,7 @@ h2 { margin: 2px 0; font-size: 22px; }
 </div>
 <script src="cats.js"></script>
 <script src="game.js"></script>
+<script type="module" src="render3d.js"></script>
 <script>
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
 </script>

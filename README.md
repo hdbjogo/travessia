@@ -4,6 +4,7 @@ Jogo de atravessar a rua com um gatinho. Do outro lado, uns filhotes perdidos es
 
 **Jogar:** https://hdbjogo.github.io/travessia/
 
+- **Visual** (Opções): **Isométrico** (3D, padrão), **Por cima** (3D visto de cima) ou **2D** (o desenho original, que também é usado se o aparelho não abrir 3D). No 3D a câmera segue o gato quando a tela é estreita.
 - **Raças** (menu → Escolher raça, ou as setas ‹ › do menu): vira-lata caramelo, pretinho, siamês, persa, Maine Coon, sphynx, preto e branco, azul russo, tricolor, rajado cinza, bengal e branquinho (um olho de cada cor). Todos desenhados por código em `cats.js`; os filhotes saem de raças sorteadas.
 - **Fases:** cada fase tem mais trânsito, mais rápido e mais filhotes (2 a 6). Duas avenidas de 5 faixas (carros, táxis, vans, caminhões, ônibus, motos, bicicletas e carrinhos de sorvete) com um canteiro no meio.
 - **7 vidas**, como todo gato. Se for atropelado (fica tonto, nada de sangue), volta para o começo ou para o canteiro, se já tinha chegado nele. A cada 3 fases ganha uma vida de volta.
@@ -12,6 +13,13 @@ Jogo de atravessar a rua com um gatinho. Do outro lado, uns filhotes perdidos es
 - **Controles:** toque para pular para frente, deslize para os lados ou para trás (ou ligue "Setas na tela" nas opções). Teclado: setas ou WASD, espaço pula, Esc/P pausa. Controle de videogame: direcional ou analógico, A pula, B volta, Start pausa; nos menus, o direcional anda entre os botões. Durante a animação do resgate, tocar ou apertar A acelera.
 - Sons sintetizados (miau, buzina, pulo), vibração opcional, recorde salvo no aparelho.
 
-Arquivos: `index.html` (visual e janelas), `game.js` (jogo, trânsito, resgate, controles, sons), `cats.js` (raças e desenho dos gatos), `sw.js` (offline; mude `CACHE` ao publicar mudanças), `manifest.webmanifest` + ícones (`icon.svg` é a fonte; PNGs gerados com `rsvg-convert`).
+Arquivos: `index.html` (visual e janelas), `game.js` (jogo, trânsito, resgate, controles, sons, desenho 2D), `cats.js` (raças e gatos 2D), `render3d.js` (3D com three.js: monta a rua, carros e gatos a partir dos modelos e cuida da câmera), `sw.js` (offline; mude `CACHE` ao publicar mudanças), `manifest.webmanifest` + ícones (`icon.svg` é a fonte; PNGs gerados com `rsvg-convert`).
 
-Para testar sem jogar: `index.html?demo=jogo`, `?demo=resgate&r=4` (segundos de animação), `?demo=batida`, `?demo=racas`, `?demo=fim`.
+**Modelos 3D (Blender):** feitos por código, em estilo low-poly "kawaii" (cabeça grande, formas suaves; carros de brinquedo com cantos chanfrados), em `blender/`:
+- `gatos.py` → `models/gatos.glb` (12 raças sentadas; cada uma com corpo, cabeça, olhos e rabo separados para o jogo animar rabo, piscada e pulo; pelagens pintadas nos vértices) e as miniaturas `models/racas/*.png` do menu.
+- `cenario.py` → `models/veiculos.glb` (carro, táxi, van, caminhão, ônibus, moto, bicicleta, carrinho de sorvete; o jogo pinta o material `pintura` de cada um e acende `lanterna` ao frear) e `models/cenario.glb` (caixa, peixe, poça, árvores, arbusto, poste, hidrante, 6 sobrados).
+- Rodar: `flatpak run --filesystem=$PWD org.blender.Blender -b --factory-startup --python-exit-code 1 -P "$PWD/blender/gatos.py"` (e `cenario.py`). Com `-- --folha /tmp/folha.png` renderiza tudo lado a lado para conferir.
+- `vendor/three.js` é só a parte do three.js que o jogo usa (licença MIT em `vendor/three-LICENSE.txt`); para gerar de novo: `tools/vendor.sh`.
+- No celular o 3D junta o cenário parado numa malha por material e cada veículo em 3 malhas, para ficar leve.
+
+Para testar sem jogar: `index.html?demo=jogo`, `?demo=resgate&r=4` (segundos de animação), `?demo=batida`, `?demo=racas`, `?demo=fim`; `&visual=iso|top|2d` escolhe o visual (o 3D precisa de servidor, ex.: `python3 -m http.server`).
